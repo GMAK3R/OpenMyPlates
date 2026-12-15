@@ -37,13 +37,7 @@ namespace OpenMyPlates
             }
 
             Item item = __instance.Item;
-            if (item == null)
-            {
-                return true;
-            }
-
-            // Only armored rigs (tactical vests that actually have armor), not plain rigs.
-            if (!(item is Vest) || item.GetItemComponent<ArmorHolderComponent>() == null)
+            if (!Plugin.IsArmoredRig(item))
             {
                 return true;
             }
@@ -55,15 +49,7 @@ namespace OpenMyPlates
             }
 
             ItemUiContext itemUiContext = UiContextField(__instance);
-            if (itemUiContext == null)
-            {
-                return true;
-            }
-
-            // Only in the player's own inventory / hideout stash / scav inventory.
-            if (itemUiContext.ContextType != EItemUiContextType.InventoryScreen &&
-                itemUiContext.ContextType != EItemUiContextType.Hideout &&
-                itemUiContext.ContextType != EItemUiContextType.ScavengerInventoryScreen)
+            if (itemUiContext == null || !Plugin.IsPlayerInventoryContext(itemUiContext.ContextType))
             {
                 return true;
             }

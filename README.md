@@ -2,19 +2,21 @@
 
 SPT 4.1.6 client plugin.
 
-Normally, double-clicking an armored rig opens its magazine/storage slots (the "Open" action).
-The window that shows the rig's armor plates is reached via right-click -> "Inspect".
-This plugin makes a left double-click on an armored rig open that Inspect window instead.
+Normally, double-clicking an armored rig opens its magazine/storage slots (the "Open" action),
+and the window that shows its armor plates is reached via right-click -> "Inspect".
+OpenMyPlates flips that around.
 
 ## Behavior
 
-- Left double-click an armored rig (stash grid or equipment slot) -> opens the Inspect window
+- **Double-click** an armored rig (stash grid or equipment slot) -> opens the Inspect window
   (3D preview, spec panel and armor plate slots) instead of the rig's container window.
-- Plain (non-armored) rigs keep vanilla behavior (their storage opens as usual).
-- Right-click/context menu behavior is untouched.
+- **Right-click** an armored rig -> the context menu lists **OPEN** first, above INSPECT.
+- Plain (non-armored) rigs keep vanilla behavior.
+- Right-click behavior on Body armor, helmets and everything else is untouched.
 - Works in the player's inventory, hideout stash and scav inventory, in the lobby and in raid.
 - In-game toggle: press **F12** (BepInEx ConfigurationManager) -> **OpenMyPlates** -> `General / Enabled`.
-  Changes take effect immediately, no restart needed.
+  When disabled, both the double-click behavior and the context menu go back to vanilla immediately
+  (no restart needed).
 
 ## Install
 
