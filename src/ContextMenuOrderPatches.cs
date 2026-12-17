@@ -1,14 +1,14 @@
-using System;
+using System.Collections.Generic;
+using System.Linq;
 using EFT.InventoryLogic;
 using EFT.UI;
 using HarmonyLib;
-using UnityEngine;
 
 namespace OpenMyPlates
 {
     /// <summary>
-    /// While the right-click menu is being built for an armored rig, this flag tells the button
-    /// creation patch below to move the "Open" entry to the top (above "Inspect").
+    /// While the right-click menu is being built for an armored rig, this flag tells the
+    /// interaction-order patch below to list "Open" first.
     /// It is set and cleared synchronously around ItemUiContext.ShowContextMenu, so it can never
     /// leak into other menus or other items.
     /// </summary>
@@ -34,28 +34,41 @@ namespace OpenMyPlates
     }
 
     /// <summary>
-    /// InteractionButtonsContainer.CreateContextButton(string, ...) is the non-generic overload
-    /// every context-menu button goes through; the key argument is the EItemInfoButton name.
+    /// Reorders the interaction enumeration only while an armored rig's context menu is being
+    /// built, so InteractionButtonsContainer creates the Open button first (above Inspect).
+    ///
+    /// Reordering at creation time is important: moving an existing button with
+    /// SetAsFirstSibling puts it before the menu background child, which makes it appear dark
+    /// and blocks clicks. Creating it in order keeps the normal button state and layering.
     /// </summary>
-    [HarmonyPatch(typeof(InteractionButtonsContainer), nameof(InteractionButtonsContainer.CreateContextButton),
-        new[]
-        {
-            typeof(string), typeof(string), typeof(SimpleContextMenuButton), typeof(RectTransform),
-            typeof(Sprite), typeof(Action), typeof(Action), typeof(bool), typeof(bool)
-        })]
-    internal static class ContextMenuOpenButtonPatch
+    [HarmonyPatch(typeof(BaseItemContextInteractions), nameof(BaseItemContextInteractions.AllInteractions), MethodType.Getter)]
+    internal static class AllInteractionsOrderPatch
     {
-        private static void Postfix(string key, SimpleContextMenuButton __result)
+        private static IEnumerable<EItemInfoButton> Postfix(IEnumerable<EItemInfoButton> __result)
         {
             if (!ContextMenuOrderPatch.MoveOpenToTop || __result == null)
             {
-                return;
+                return __result;
             }
 
-            if (key == nameof(EItemInfoButton.Open))
+            List<EItemInfoButton> interactions = __result.ToList();
+            int openIndex = interactions.IndexOf(EItemInfoButton.Open);
+            if (openIndex <= 0)
             {
-                __result.transform.SetAsFirstSibling();
+                return interactions;
             }
+
+            var reordered = new List<EItemInfoButton>(interactions.Count);
+            reordered.Add(EItemInfoButton.Open);
+            for (int i = 0; i < interactions.Count; i++)
+            {
+                if (i != openIndex)
+                {
+                    reordered.Add(interactions[i]);
+                }
+            }
+
+            return reordered;
         }
     }
 }

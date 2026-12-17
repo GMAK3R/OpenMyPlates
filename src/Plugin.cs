@@ -1,4 +1,4 @@
-using BepInEx;
+﻿using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using EFT.InventoryLogic;
@@ -7,7 +7,7 @@ using HarmonyLib;
 
 namespace OpenMyPlates
 {
-    [BepInPlugin(Guid, "OpenMyPlates", "1.3.0")]
+    [BepInPlugin(Guid, "OpenMyPlates", "1.3.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.openmyplates";
