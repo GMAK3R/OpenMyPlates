@@ -1,74 +1,60 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net472</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <AssemblyName>OpenMyPlates</AssemblyName>
     <RootNamespace>OpenMyPlates</RootNamespace>
-    <Version>1.3.1</Version>
+    <!-- Single source of truth for the mod version: feeds $(Version) and PluginInfo.g.cs (see GeneratePluginInfo). -->
+    <ModVersion>2.0.0</ModVersion>
+    <Version>$(ModVersion)</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
 
-    <!-- Point this at your SPT install (or pass /p:SPTPath=...) -->
-    <SPTPath Condition="'$(SPTPath)' == ''">G:\Games\SPTarkov-4.1.6</SPTPath>
-    <GameManaged>$(SPTPath)\EscapeFromTarkov_Data\Managed</GameManaged>
-    <BepInExCore>$(SPTPath)\BepInEx\core</BepInExCore>
+    <!-- SPT 5.0 moved the client to IL2CPP, which runs on .NET 10. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Deterministic>true</Deterministic>
+    <!-- Portable pdb: stack traces in the game log then name files and lines. -->
+    <DebugType>portable</DebugType>
+    <DebugSymbols>true</DebugSymbols>
+    <!-- The game already ships every reference assembly; never copy them next to the plugin. -->
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+
+    <!-- Point this at your SPT install (or pass /p:SPTPath=...). Only the deploy target uses it. -->
+    <SPTPath Condition="'$(SPTPath)' == ''">G:\Games\SPTarkov-5.0.0</SPTPath>
     <PluginDeployDir>$(SPTPath)\BepInEx\plugins</PluginDeployDir>
   </PropertyGroup>
 
+  <!--
+    SPT 5.0 client references. These are the published packages for the installed client build
+    (1.3.5.1, build 48982):
+      * BepInEx.Unity.IL2CPP - the BepInEx 6 build SPT ships
+      * EscapeFromTushonka.GameLibs - reference-only IL2CPP interop assemblies of the game,
+        including the SPTushonka.Analyzers.IL2CPP analyzer
+      * SPTushonka.Modules - SPT's client modules, which hold ModulePatch and the IL2CPP helpers
+    PrivateAssets="all" keeps every file out of the output.
+  -->
   <ItemGroup>
-    <Reference Include="BepInEx">
-      <HintPath>$(BepInExCore)\BepInEx.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="0Harmony">
-      <HintPath>$(BepInExCore)\0Harmony.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Assembly-CSharp">
-      <HintPath>$(GameManaged)\Assembly-CSharp.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine">
-      <HintPath>$(GameManaged)\UnityEngine.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.CoreModule">
-      <HintPath>$(GameManaged)\UnityEngine.CoreModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.UI">
-      <HintPath>$(GameManaged)\UnityEngine.UI.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="ItemComponent.Types">
-      <HintPath>$(GameManaged)\ItemComponent.Types.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="ItemTemplate.Types">
-      <HintPath>$(GameManaged)\ItemTemplate.Types.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Sirenix.Serialization">
-      <HintPath>$(GameManaged)\Sirenix.Serialization.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Comfort">
-      <HintPath>$(GameManaged)\Comfort.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Comfort.Unity">
-      <HintPath>$(GameManaged)\Comfort.Unity.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="CommonExtensions">
-      <HintPath>$(GameManaged)\CommonExtensions.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
+    <PackageReference Include="BepInEx.Unity.IL2CPP" Version="6.0.0-be.94" IncludeAssets="compile" PrivateAssets="all" />
+    <PackageReference Include="EscapeFromTushonka.GameLibs" Version="1.3.5.1-48982.8" PrivateAssets="all" />
+    <PackageReference Include="SPTushonka.Modules" Version="5.0.0" IncludeAssets="compile" PrivateAssets="all" />
   </ItemGroup>
 
+  <!-- Generated under obj/ (outside the **/*.cs glob) and included explicitly, so a fresh clone compiles. -->
+  <ItemGroup>
+    <Compile Include="$(IntermediateOutputPath)PluginInfo.g.cs" />
+  </ItemGroup>
+
+  <!-- Generate the version constant so [BepInPlugin] and $(ModVersion) cannot drift apart. -->
+  <Target Name="GeneratePluginInfo" BeforeTargets="BeforeBuild">
+    <WriteLinesToFile File="$(IntermediateOutputPath)PluginInfo.g.cs"
+                      Lines="// Generated by the GeneratePluginInfo target - do not edit.%0Anamespace OpenMyPlates { internal static class PluginInfo { public const string Version = &quot;$(ModVersion)&quot;%3B } }"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
   <Target Name="DeployToSPT" AfterTargets="Build" Condition="'$(DeployToSPT)' == 'true'">
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PluginDeployDir)" />
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb" DestinationFolder="$(PluginDeployDir)" ContinueOnError="true" />
     <Message Importance="high" Text="Deployed $(TargetFileName) to $(PluginDeployDir)" />
   </Target>
 

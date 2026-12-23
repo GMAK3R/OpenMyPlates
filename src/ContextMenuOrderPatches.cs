@@ -1,74 +1,122 @@
-using System.Collections.Generic;
-using System.Linq;
 using EFT.InventoryLogic;
 using EFT.UI;
 using HarmonyLib;
+using SPTushonka.Reflection.Il2Cpp;
+using SPTushonka.Reflection.Patching;
+using System;
+using System.Reflection;
+using UnityEngine;
 
 namespace OpenMyPlates
 {
     /// <summary>
-    /// While the right-click menu is being built for an armored rig, this flag tells the
-    /// interaction-order patch below to list "Open" first.
-    /// It is set and cleared synchronously around ItemUiContext.ShowContextMenu, so it can never
-    /// leak into other menus or other items.
+    /// The menu lists its buttons in the order of ContextInteractions&lt;EItemInfoButton&gt;.
+    /// AllInteractions, which is a static list of every EItemInfoButton in enum order: Inspect is
+    /// value 0 and Open is value 15.
+    ///
+    /// 4.1 reordered that list in a postfix on the getter. In 5.0 the getter is a one-line field
+    /// read whose native body is shared with unrelated getters (BSG.GameSettings get_Value,
+    /// IOneItemOperation get_From1, ...), so a detour there would fire for those too. The list
+    /// itself is a plain static field instead: it is swapped for an Open-first copy for the
+    /// duration of the menu build and swapped back afterwards, which leaves every other menu in
+    /// the game untouched and needs no patch on shared code at all.
     /// </summary>
-    [HarmonyPatch(typeof(ItemUiContext), nameof(ItemUiContext.ShowContextMenu))]
-    internal static class ContextMenuOrderPatch
+    internal static class ContextMenuOrder
     {
-        internal static bool MoveOpenToTop;
+        private static Il2CppSystem.Collections.Generic.IEnumerable<EItemInfoButton> _originalInteractions;
 
-        private static void Prefix(ItemUiContext __instance, ItemContext itemContext)
+        /// <summary>
+        /// Points the shared interaction list at an Open-first copy. Does nothing when Open is
+        /// already first (or absent), and on any failure the list simply stays as it was.
+        /// </summary>
+        internal static void Apply()
         {
-            MoveOpenToTop = Plugin.Enabled.Value
+            try
+            {
+                var current = ContextInteractions<EItemInfoButton>._allInteractions;
+                if (current == null)
+                {
+                    return;
+                }
+
+                var ordered = Il2CppConversions.ToManagedList(current);
+                int index = ordered.IndexOf(EItemInfoButton.Open);
+                if (index <= 0)
+                {
+                    return;
+                }
+
+                ordered.RemoveAt(index);
+                ordered.Insert(0, EItemInfoButton.Open);
+
+                _originalInteractions = current;
+                ContextInteractions<EItemInfoButton>._allInteractions = Il2CppConversions.ToIl2CppList(ordered);
+            }
+            catch (Exception ex)
+            {
+                _originalInteractions = null;
+                Plugin.LogSource.LogWarning($"OpenMyPlates: could not put Open first in the context menu: {ex}");
+            }
+        }
+
+        /// <summary>Puts the original interaction list back. Safe to call when nothing was swapped.</summary>
+        internal static void Restore()
+        {
+            if (_originalInteractions == null)
+            {
+                return;
+            }
+
+            try
+            {
+                ContextInteractions<EItemInfoButton>._allInteractions = _originalInteractions;
+            }
+            catch (Exception ex)
+            {
+                Plugin.LogSource.LogWarning($"OpenMyPlates: could not restore the context menu order: {ex}");
+            }
+            finally
+            {
+                _originalInteractions = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sets up (and tears down) the Open-first menu around ItemUiContext.ShowContextMenu, which
+    /// builds the right-click menu synchronously.
+    /// </summary>
+    internal sealed class ShowContextMenuPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            // 5.0 added the click position to the signature.
+            return AccessTools.Method(
+                typeof(ItemUiContext),
+                nameof(ItemUiContext.ShowContextMenu),
+                new[] { typeof(ItemContext), typeof(Vector2) });
+        }
+
+        [PatchPrefix]
+        public static void Prefix(ItemUiContext __instance, ItemContext itemContext)
+        {
+            bool moveOpenToTop = Plugin.Enabled.Value
                 && __instance != null
                 && itemContext != null
                 && itemContext.ViewType != EItemViewType.Empty
                 && Plugin.IsArmoredRig(itemContext.Item)
                 && Plugin.IsPlayerInventoryContext(__instance.ContextType);
+
+            if (moveOpenToTop)
+            {
+                ContextMenuOrder.Apply();
+            }
         }
 
-        private static void Postfix()
+        [PatchPostfix]
+        public static void Postfix()
         {
-            MoveOpenToTop = false;
-        }
-    }
-
-    /// <summary>
-    /// Reorders the interaction enumeration only while an armored rig's context menu is being
-    /// built, so InteractionButtonsContainer creates the Open button first (above Inspect).
-    ///
-    /// Reordering at creation time is important: moving an existing button with
-    /// SetAsFirstSibling puts it before the menu background child, which makes it appear dark
-    /// and blocks clicks. Creating it in order keeps the normal button state and layering.
-    /// </summary>
-    [HarmonyPatch(typeof(BaseItemContextInteractions), nameof(BaseItemContextInteractions.AllInteractions), MethodType.Getter)]
-    internal static class AllInteractionsOrderPatch
-    {
-        private static IEnumerable<EItemInfoButton> Postfix(IEnumerable<EItemInfoButton> __result)
-        {
-            if (!ContextMenuOrderPatch.MoveOpenToTop || __result == null)
-            {
-                return __result;
-            }
-
-            List<EItemInfoButton> interactions = __result.ToList();
-            int openIndex = interactions.IndexOf(EItemInfoButton.Open);
-            if (openIndex <= 0)
-            {
-                return interactions;
-            }
-
-            var reordered = new List<EItemInfoButton>(interactions.Count);
-            reordered.Add(EItemInfoButton.Open);
-            for (int i = 0; i < interactions.Count; i++)
-            {
-                if (i != openIndex)
-                {
-                    reordered.Add(interactions[i]);
-                }
-            }
-
-            return reordered;
+            ContextMenuOrder.Restore();
         }
     }
 }
